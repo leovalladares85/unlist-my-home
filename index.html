@@ -131,6 +131,36 @@ dd{margin:0;text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
   <p class="after">Found yourself? <a href="#join">Join the list</a> and we'll help you get every one of them taken down.</p>
 </section>
 <style>
+.look{border-top:2px solid var(--ink);padding:40px 0;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:24px 30px;align-items:start}
+.look h2{font-weight:800;font-size:clamp(28px,4.2vw,40px);text-transform:uppercase}
+.look>div>p{margin-top:14px;color:var(--muted);max-width:30em}
+.look form{margin-top:0;max-width:none}
+.look .res{background:var(--sheet);border:2px solid var(--ink);border-radius:2px;font-family:var(--mono);font-size:14.5px;box-shadow:8px 8px 0 var(--ink);margin-top:6px}
+.look .res[hidden]{display:none}
+.look .res header{padding:10px 14px;border-bottom:2px solid var(--ink);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.look .res p{padding:10px 14px;font-family:var(--body);font-size:14px;color:var(--muted);border-top:2px solid var(--ink)}
+@media (max-width:820px){.look{grid-template-columns:1fr}}
+</style>
+<section class="look" id="lookup">
+  <div>
+    <h2>What do free sites say your home is worth?</h2>
+    <p>Type your home address. We show the value estimate and sale history that data sites already have on it. We don't save the address you type.</p>
+  </div>
+  <div>
+    <form id="look" novalidate>
+      <label for="l-addr">Home address<input id="l-addr" name="address" autocomplete="street-address" placeholder="1234 Example Ridge Ct, Henderson, NV 89052" required></label>
+      <button id="l-go" type="submit">Check my home</button>
+      <p class="msg" id="l-msg" role="status" hidden></p>
+    </form>
+    <div class="res" id="l-res" hidden>
+      <header>What's out there on your home</header>
+      <dl id="l-dl"></dl>
+      <p>Seeing your home here? People-search sites put numbers like these next to your name, phone and relatives. <a href="#join">Join the waitlist</a> and we'll help you get off them.</p>
+    </div>
+  </div>
+</section>
+
+<style>
 .self{border-top:2px solid var(--ink);padding:40px 0;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:24px 30px}
 .self h2{font-weight:800;font-size:clamp(28px,4.2vw,40px);text-transform:uppercase}
 .self>div p{margin-top:14px;color:var(--muted);max-width:30em}
@@ -205,6 +235,49 @@ var CONFIG = { formAction: "https://docs.google.com/forms/d/e/1FAIpQLSeKvIU-Tjif
     fetch(CONFIG.formAction, { method: "POST", mode: "no-cors", body: body })
       .then(function () { form.reset(); btn.textContent = "You're on the list"; say("You're on the list. We'll email " + email + " when your check is ready."); })
       .catch(function () { btn.disabled = false; btn.textContent = "Join the waitlist"; say("That didn't go through. Check your connection and try again."); });
+  });
+})();
+
+// Address lookup: runs through Leo's Google Apps Script, which holds the data key and caps usage.
+var LOOKUP_URL = "https://script.google.com/macros/s/AKfycbwwi9x515zGW-XblGgTMmnCsNMBgSk_TYOpnONJzGjaRWlUQoSzHqGs_tPid8HaLHwYPw/exec";
+(function () {
+  var form = document.getElementById("look"), msg = document.getElementById("l-msg"), btn = document.getElementById("l-go");
+  var res = document.getElementById("l-res"), dl = document.getElementById("l-dl");
+  function say(t) { msg.textContent = t; msg.hidden = false; }
+  function money(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
+  function row(k, v, hl) {
+    var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k;
+    if (hl) { var s = document.createElement("span"); s.className = "hl"; s.textContent = v; dd.appendChild(s); } else { dd.textContent = v; }
+    d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
+  }
+  var reasons = {
+    bad: "Enter your full street address, city, state and ZIP.",
+    notfound: "We couldn't find that address. Check the street, city, state and ZIP and try again.",
+    limit: "Free checks are full for now. Join the waitlist below and we'll run yours by hand.",
+    off: "Checks are paused right now. Join the waitlist and we'll run yours by hand.",
+    error: "That didn't go through. Try again in a minute."
+  };
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var a = form.elements.address.value.trim();
+    msg.hidden = true; res.hidden = true;
+    if (a.length < 8 || !/\d/.test(a)) { say(reasons.bad); form.elements.address.focus(); return; }
+    btn.disabled = true; btn.textContent = "Checking…";
+    fetch(LOOKUP_URL + "?address=" + encodeURIComponent(a))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) { say(reasons[j.reason] || reasons.error); return; }
+        dl.innerHTML = "";
+        row("Address", j.address);
+        row("Estimated value", money(j.value), true);
+        if (j.low && j.high) row("Value range", money(j.low) + " to " + money(j.high));
+        if (j.lastSaleDate || j.lastSalePrice) row("Last sold", [j.lastSaleDate ? j.lastSaleDate.slice(0, 4) : "", j.lastSalePrice ? money(j.lastSalePrice) : ""].filter(Boolean).join(" · "), true);
+        if (j.lastSalePrice && j.value > j.lastSalePrice) row("Gain since then", money(j.value - j.lastSalePrice), true);
+        res.hidden = false;
+      })
+      .catch(function () { say(reasons.error); })
+      .then(function () { btn.disabled = false; btn.textContent = "Check my home"; });
   });
 })();
 </script>

@@ -65,7 +65,9 @@ button[disabled]{opacity:.6;cursor:default}
 .look>div>p{margin-top:14px;color:var(--muted);max-width:30em}
 .look form{margin-top:0;max-width:none}
 .look .res{background:var(--sheet);border:2px solid var(--ink);border-radius:2px;font-family:var(--mono);font-size:14.5px;box-shadow:8px 8px 0 var(--ink);margin-top:6px}
-.look .res[hidden]{display:none}
+.look .res[hidden],.look .res .note[hidden]{display:none}
+.look .res .big{font-size:24px;font-weight:700;padding:2px 8px}
+.look .res .note{font-size:12.5px}
 .look .res header{padding:10px 14px;border-bottom:2px solid var(--ink);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .look .res p{padding:10px 14px;font-family:var(--body);font-size:14px;color:var(--muted);border-top:2px solid var(--ink)}
 .look .cta{display:block;margin:0 14px 14px;padding:13px 16px;text-align:center;font-family:var(--display);font-weight:800;font-stretch:80%;font-size:19px;text-transform:uppercase;letter-spacing:.03em;text-decoration:none;border:2px solid var(--ink);border-radius:2px;background:var(--mark);color:var(--mark-ink)}
@@ -74,8 +76,8 @@ button[disabled]{opacity:.6;cursor:default}
 </style>
 <section class="look" id="lookup">
   <div>
-    <h2>What do free sites say your home is worth?</h2>
-    <p>Type your home address. We show the value estimate and sale history that data sites already have on it. We don't save the address you type.</p>
+    <h2>How much equity do free sites say you have?</h2>
+    <p>Type your home address. We show the value, sale history and estimated equity that data sites already have on it. We don't save the address you type.</p>
   </div>
   <div>
     <form id="look" novalidate>
@@ -86,6 +88,7 @@ button[disabled]{opacity:.6;cursor:default}
     <div class="res" id="l-res" hidden>
       <header>What's out there on your home</header>
       <dl id="l-dl"></dl>
+      <p class="note" id="l-note" hidden>Equity is an estimate: today's value minus a typical 30-year loan with 20% down from the year it sold. People-search sites use the same kind of math.</p>
       <p>Seeing your home here? People-search sites put numbers like these next to your name, phone and relatives.</p>
       <a class="cta" href="#join">Get my home off these sites</a>
     </div>
@@ -249,10 +252,10 @@ var LOOKUP_URL = "https://script.google.com/macros/s/AKfycbwwi9x515zGW-XblGgTMmn
   var res = document.getElementById("l-res"), dl = document.getElementById("l-dl");
   function say(t) { msg.textContent = t; msg.hidden = false; }
   function money(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
-  function row(k, v, hl) {
+  function row(k, v, hl, big) {
     var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
     dt.textContent = k;
-    if (hl) { var s = document.createElement("span"); s.className = "hl"; s.textContent = v; dd.appendChild(s); } else { dd.textContent = v; }
+    if (hl) { var s = document.createElement("span"); s.className = big ? "hl big" : "hl"; s.textContent = v; dd.appendChild(s); } else { dd.textContent = v; }
     d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
   }
   var reasons = {
@@ -274,10 +277,12 @@ var LOOKUP_URL = "https://script.google.com/macros/s/AKfycbwwi9x515zGW-XblGgTMmn
         if (!j.ok) { say(reasons[j.reason] || reasons.error); return; }
         dl.innerHTML = "";
         row("Address", j.address);
+        if (j.equity != null) row("Estimated equity", money(j.equity), true, true);
         row("Estimated value", money(j.value), true);
         if (j.low && j.high) row("Value range", money(j.low) + " to " + money(j.high));
-        if (j.lastSaleDate || j.lastSalePrice) row("Last sold", [j.lastSaleDate ? j.lastSaleDate.slice(0, 4) : "", j.lastSalePrice ? money(j.lastSalePrice) : ""].filter(Boolean).join(" · "), true);
-        if (j.lastSalePrice && j.value > j.lastSalePrice) row("Gain since then", money(j.value - j.lastSalePrice), true);
+        if (j.lastSaleDate || j.lastSalePrice) row("Bought", [j.lastSaleDate ? j.lastSaleDate.slice(0, 4) : "", j.lastSalePrice ? money(j.lastSalePrice) : ""].filter(Boolean).join(" · "), true);
+        if (j.loan != null) row("Est. loan left", money(j.loan));
+        document.getElementById("l-note").hidden = j.equity == null;
         res.hidden = false;
       })
       .catch(function () { say(reasons.error); })
